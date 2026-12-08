@@ -1,0 +1,130 @@
+name: Public CI Fast PR Gate
+
+on:
+  workflow_call:
+    inputs:
+      check_cmd:
+        description: "Per-repo fast check command (lint, format, typecheck, etc.)"
+        required: true
+        type: string
+      setup_cmd:
+        description: "Optional setup/install command run before check_cmd"
+        required: false
+        type: string
+        default: ""
+      working_directory:
+        description: "Working directory for setup_cmd and check_cmd"
+        required: false
+        type: string
+        default: "."
+      fetch_depth:
+        description: "Git checkout fetch depth (0 for full history / base diff)"
+        required: false
+        type: number
+        default: 1
+      timeout_minutes:
+        description: "Job timeout in minutes"
+        required: false
+        type: number
+        default: 15
+      node_version:
+        description: "Optional Node.js version to set up"
+        required: false
+        type: string
+        default: ""
+      pnpm_version:
+        description: "Optional pnpm version to set up"
+        required: false
+        type: string
+        default: ""
+      bun_version:
+        description: "Optional Bun version to set up"
+        required: false
+        type: string
+        default: ""
+      python_version:
+        description: "Optional Python version to set up"
+        required: false
+        type: string
+        default: ""
+      uv:
+        description: "Whether to set up uv"
+        required: false
+        type: boolean
+        default: false
+      java_version:
+        description: "Optional Java version to set up"
+        required: false
+        type: string
+        default: ""
+      java_distribution:
+        description: "Java distribution when java_version is set"
+        required: false
+        type: string
+        default: "temurin"
+
+permissions:
+  contents: read
+
+concurrency:
+  group: pr-fast-${{ github.repository }}-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  fast-gate:
+    name: Fast PR Gate
+    runs-on: ubuntu-24.04
+    timeout-minutes: ${{ inputs.timeout_minutes }}
+    env:
+      BASE_SHA: ${{ github.event.pull_request.base.sha || github.event.before }}
+
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+        with:
+          fetch-depth: ${{ inputs.fetch_depth }}
+          persist-credentials: false
+
+      - name: Setup pnpm
+        if: ${{ inputs.pnpm_version != '' }}
+        uses: pnpm/action-setup@v4
+        with:
+          version: ${{ inputs.pnpm_version }}
+
+      - name: Setup Node.js
+        if: ${{ inputs.node_version != '' }}
+        uses: actions/setup-node@v4
+        with:
+          node-version: ${{ inputs.node_version }}
+
+      - name: Setup Bun
+        if: ${{ inputs.bun_version != '' }}
+        uses: oven-sh/setup-bun@v2
+        with:
+          bun-version: ${{ inputs.bun_version }}
+
+      - name: Setup Python
+        if: ${{ inputs.python_version != '' }}
+        uses: actions/setup-python@v5
+        with:
+          python-version: ${{ inputs.python_version }}
+
+      - name: Setup uv
+        if: ${{ inputs.uv }}
+        uses: astral-sh/setup-uv@v5
+
+      - name: Setup Java
+        if: ${{ inputs.java_version != '' }}
+        uses: actions/setup-java@v4
+        with:
+          distribution: ${{ inputs.java_distribution }}
+          java-version: ${{ inputs.java_version }}
+
+      - name: Install / Setup
+        if: ${{ inputs.setup_cmd != '' }}
+        working-directory: ${{ inputs.working_directory }}
+        run: ${{ inputs.setup_cmd }}
+
+      - name: Run fast PR check
+        working-directory: ${{ inputs.working_directory }}
+        run: ${{ inputs.check_cmd }}
